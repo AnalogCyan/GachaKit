@@ -90,17 +90,29 @@ A page template looks like this. The `<!-- EXTERNAL_RESOURCES -->` comment is wh
 
 The package is the engine only. Copy the capsules and styles you want into your own `src/`.
 
+GachaKit is an ES module, and so is the build script below. `npm init -y` writes `"type": "commonjs"`, under which Node stops at the first line with "Cannot use import statement outside a module", so set the type to `module` (or name the script `build.mjs`):
+
 ```bash
+npm init -y
+npm pkg set type=module
 npm install github:AnalogCyan/GachaKit#v0.1.0
 ```
 
 ```js
 // build.js in your own site
-import { createEngine } from "gachakit";
+import { BuildError, createEngine } from "gachakit";
 
 const gk = createEngine({ root: process.cwd() });
-await gk.build();
+try {
+  await gk.build();
+} catch (err) {
+  if (!(err instanceof BuildError)) throw err;
+  console.error(`❌ ${err.message}`);
+  process.exitCode = 1;
+}
 ```
+
+Every mistake the build finds in your source is a `BuildError`: a missing capsule, an unclosed or stray `</drop>`, a capsule that drops itself, a malformed `config.json`, a hook writing outside `public/`. Its message names the file or page, and when several pages fail, one `BuildError` lists them all. Print the message alone; without the `catch`, Node adds a stack trace into the engine. Anything else that is thrown, such as an I/O failure or a bug in a hook, keeps its stack.
 
 ### Composing the steps yourself
 
