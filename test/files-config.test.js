@@ -372,13 +372,60 @@ for (const [name, config, message] of [
   });
 }
 
-test("the starter config passes validation", async () => {
+test("the starter config passes validation without warnings", async () => {
   const starter = await fs.readFile(
     new URL("../src/config.json", import.meta.url),
     "utf-8"
   );
   const { engine } = await makeProject({ "src/config.json": starter });
-  await engine.loadConfig();
+  const { warnings } = await captureWarnings(() => engine.loadConfig());
+  assert.deepEqual(warnings, []);
+});
+
+test("unknown config keys are warned about, with the likely intended one", async () => {
+  const { engine } = await makeProject({
+    "src/config.json": JSON.stringify({
+      $schema: "./config.schema.json",
+      font: {},
+      meta: { siteURL: "https://ex.com", tagline: "x" },
+      fonts: { primary: { name: "A", weight: 700 } },
+      capsules: { anything: { goes: true } },
+    }),
+  });
+  const { warnings } = await captureWarnings(() => engine.loadConfig());
+  assert.deepEqual(warnings, [
+    "⚠️ src/config.json: unknown key font, ignored. Did you mean fonts?",
+    "⚠️ src/config.json: unknown key meta.siteURL, ignored. Did you mean meta.siteUrl?",
+    "⚠️ src/config.json: unknown key meta.tagline, ignored.",
+    "⚠️ src/config.json: unknown key fonts.primary.weight, ignored.",
+  ]);
+});
+
+test("a relative meta.image without meta.siteUrl is warned about", async () => {
+  const warningsFor = async (meta) => {
+    const { engine } = await makeProject({
+      "src/config.json": JSON.stringify({ meta }),
+    });
+    return (await captureWarnings(() => engine.loadConfig())).warnings;
+  };
+  assert.match(
+    (await warningsFor({ title: "T", image: "/og.png" })).join(),
+    /meta\.image is a relative path.*set meta\.siteUrl/
+  );
+  assert.deepEqual(
+    await warningsFor({
+      title: "T",
+      image: "/og.png",
+      siteUrl: "https://ex.com",
+    }),
+    []
+  );
+  assert.deepEqual(
+    await warningsFor({ title: "T", image: "https://cdn.ex/og.png" }),
+    []
+  );
+  // no title, so no og tags at all
+  assert.deepEqual(await warningsFor({ image: "/og.png" }), []);
 });
 
 test("capsule file names must match the drop exactly, and the error says so", async () => {
