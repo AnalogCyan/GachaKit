@@ -110,11 +110,13 @@ Call the steps `build()` runs, and add your own between them. This is the full l
 const gk = createEngine({ root: process.cwd() });
 const config = await gk.loadConfig();
 config.buildHash = await gk.generateHash();
-
-await gk.cleanPublic();
 const capsules = await gk.loadCapsules();
 const used = new Set();
-const { pagesMap } = await gk.buildPages(capsules, config, used);
+
+// Render in memory first, so a page that fails leaves the last build in place
+const pagesMap = await gk.renderPages(capsules, config, used);
+await gk.cleanPublic();
+await gk.writePages(pagesMap);
 await gk.runCapsuleBuildScripts(capsules, pagesMap, config);
 
 await yourOwnBlogStep(capsules, config, used); // whatever your site needs
@@ -132,7 +134,7 @@ await gk.writeSitemap(config, Object.keys(pagesMap));
 await gk.copyStaticFiles();
 ```
 
-`used` is the set of capsules your pages dropped, so the bundles include only those. For HTML your own step produces, `gk.expandAllDrops`, `gk.injectResources` and `gk.bustAssetPaths` do what the page build does. `injectResources` adds every head tag, given the HTML from `gk.generateResourcesHTML(config)`. `gk.paths` has the resolved directories.
+`renderPages` returns every page's HTML, keyed by its path under `src/pages/`, and touches nothing on disk; `writePages` writes them to `public/`. Anything else of yours that can fail on bad source belongs before `cleanPublic()` too. `buildPages` does both page steps at once and returns `{ pagesMap }`, but used after `cleanPublic()` it gives up that safety. `used` is the set of capsules your pages dropped, so the bundles include only those. For HTML your own step produces, `gk.expandAllDrops`, `gk.injectResources` and `gk.bustAssetPaths` do what the page build does. `injectResources` adds every head tag, given the HTML from `gk.generateResourcesHTML(config)`. `gk.paths` has the resolved directories.
 
 ### Capsule build hooks
 

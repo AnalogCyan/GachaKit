@@ -242,3 +242,44 @@ test("a missing config falls back to defaults, a malformed one fails", async () 
     /src\/config.json is not valid JSON/
   );
 });
+
+test("buildPages writes every page and returns what it wrote", async () => {
+  const { root, engine } = await makeProject(BASE);
+  const config = await engine.loadConfig();
+  const capsules = await engine.loadCapsules();
+  const used = new Set();
+  const { pagesMap } = await engine.buildPages(capsules, config, used);
+  assert.deepEqual(Object.keys(pagesMap), ["index.html"]);
+  assert.equal(await readOutput(root, "index.html"), pagesMap["index.html"]);
+  assert.match(pagesMap["index.html"], /class='box'/);
+  assert.deepEqual([...used], ["box"]);
+});
+
+test("renderPages writes nothing, so a failed page leaves the last build", async () => {
+  const { root, engine } = await makeProject(BASE);
+  await engine.build();
+  const before = await readOutput(root, "index.html");
+
+  await fs.writeFile(
+    path.join(root, "src/pages/about.html"),
+    "<html><head><title>About</title></head><body></body></html>"
+  );
+  const config = await engine.loadConfig();
+  const capsules = await engine.loadCapsules();
+  const pagesMap = await engine.renderPages(capsules, config, new Set());
+  assert.deepEqual(Object.keys(pagesMap), ["about.html", "index.html"]);
+  await assert.rejects(() => fs.stat(path.join(root, "public", "about.html")));
+
+  await fs.writeFile(
+    path.join(root, "src/pages/index.html"),
+    "<html><head></head><body><drop capsule='box'></body></html>"
+  );
+  await assert.rejects(
+    () => engine.renderPages(capsules, config, new Set()),
+    /Unclosed <drop>/
+  );
+  assert.equal(await readOutput(root, "index.html"), before);
+
+  await engine.writePages(pagesMap);
+  assert.match(await readOutput(root, "about.html"), /About/);
+});
