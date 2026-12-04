@@ -4,6 +4,35 @@ Notable changes to GachaKit. Format follows [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+### Added
+
+- `renderPages` and `writePages` on the engine, so a custom build can render every page before it empties `public/` and keep the last good build when a page fails, as `build()` does. The README recipe now runs in that order
+- Warnings for unknown `config.json` keys, naming the closest known key (`meta.siteURL` suggests `meta.siteUrl`), and for a relative `meta.image` with no `meta.siteUrl`, which would make `og:image` relative
+- Dependabot for npm and GitHub Actions, and a weekly CI run
+- Tests for `buildPages`, the starter's CSP, the gradient script and the header's current link
+
+### Changed
+
+- `header`: the mobile menu is a native `popover` and the sliding pill is CSS. `header.js` goes from 578 lines to 214. A page name changed after load moves the current link with it
+- On a page with a header, the column now takes the nav's width from a rule on `body` in the starter's `base.css` instead of from `header.js`. A site that copies the new header should copy that rule too
+- `footer` carries `view-transition-name: site-footer`, so a view transition slides it to its new place
+- The engine no longer prints a page's build error before throwing it, so a caller that prints it shows it once. When several pages fail, one `BuildError` lists them all; any other error names its page and keeps its stack. The README shows how to catch `BuildError` and print its message without a stack trace
+- A page without a `<title>` is no longer titled "GachaKit" when there is no `config.json`. With no `meta.title` to fill it, it is titled after its own file (the home page after the project folder), with a warning
+- The starter sets `meta.siteUrl`, so its `og:image` is absolute and it gets a sitemap and canonical links
+- GitHub Actions are pinned to commit SHAs
+- Dev dependencies updated: eslint, globals, prettier, serve
+
+### Fixed
+
+- `header`: a nav name containing a quote no longer throws while marking the current link
+- `buttons`: the light theme no longer washes out 88x31 badges
+- The README's install path crashed after `npm init -y`, which writes `"type": "commonjs"`; it now sets `"type": "module"`
+
+### Security
+
+- The starter's Content Security Policy drops `style-src 'unsafe-inline'`. `gradient-background` sets its keyframe waypoints as custom properties instead of writing a `<style>` element
+- `npm audit` is clean again (was 7 findings in dev dependencies: cross-spawn, compression, fast-uri, minimatch)
+
 ## [0.1.0] - 2026-09-25
 
 First release, a beta.
