@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import test, { after } from "node:test";
 import vm from "node:vm";
+import { BuildError } from "../lib/engine.js";
 import { cleanup, makeProject, readOutput } from "./helpers.js";
 
 after(cleanup);
@@ -283,3 +284,60 @@ test("renderPages writes nothing, so a failed page leaves the last build", async
   await engine.writePages(pagesMap);
   assert.match(await readOutput(root, "about.html"), /About/);
 });
+
+test("a source error is thrown once as a BuildError, not printed as well", async () => {
+  const { engine } = await makeProject({
+    ...BASE,
+    "src/pages/index.html":
+      "<html><head></head><body><drop capsule='nope'></drop></body></html>",
+  });
+  const printed = [];
+  const original = console.error;
+  console.error = (...args) => printed.push(args.join(" "));
+  try {
+    await assert.rejects(
+      () => engine.build(),
+      (err) =>
+        err instanceof BuildError &&
+        /Capsule "nope" not found on page index\.html/.test(err.message)
+    );
+  } finally {
+    console.error = original;
+  }
+  assert.deepEqual(printed, []);
+});
+
+test("every failing page is reported, in one BuildError", async () => {
+  const broken = "<html><head></head><body><drop capsule='box'></body></html>";
+  const { engine } = await makeProject({
+    ...BASE,
+    "src/pages/a.html": broken,
+    "src/pages/b.html": broken,
+  });
+  await assert.rejects(
+    () => engine.build(),
+    (err) =>
+      err instanceof BuildError &&
+      /^2 pages failed:\n {2}Unclosed <drop> tag on page a\.html\n {2}Unclosed <drop> tag on page b\.html$/.test(
+        err.message
+      )
+  );
+});
+
+test(
+  "a failure that is not a BuildError keeps its cause and names the page",
+  { skip: process.platform === "win32" || process.getuid?.() === 0 },
+  async () => {
+    const { root, engine } = await makeProject(BASE);
+    const locked = path.join(root, "src/pages/locked.html");
+    await fs.writeFile(locked, "<html></html>");
+    await fs.chmod(locked, 0);
+    await assert.rejects(
+      () => engine.build(),
+      (err) =>
+        !(err instanceof BuildError) &&
+        /^Failed building page locked\.html: /.test(err.message) &&
+        err.cause?.code === "EACCES"
+    );
+  }
+);
