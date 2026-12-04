@@ -24,7 +24,7 @@ npm install
 npm run dev
 ```
 
-That builds the starter site into `public/` and serves it. Edit `src/pages/index.html`, run `npm run build`, reload.
+That builds the starter site into `public/` and serves it. Edit `src/pages/index.html`, run `npm run build`, reload. Before you deploy, point `meta.siteUrl` in `src/config.json` at your own address; the starter's is the demo site's.
 
 ```
 src/
@@ -199,7 +199,7 @@ A capsule lives in `src/capsules/<name>/` as `<name>.html`, `<name>.css`, an opt
     "description": "...",
     "author": "Cyan",
     "image": "./media/og-image.png",
-    "siteUrl": "",
+    "siteUrl": "https://example.com",
     "cleanUrls": false
   },
   "styles": { "order": ["variables.css", "reset.css", "base.css"] },
@@ -218,7 +218,7 @@ A capsule lives in `src/capsules/<name>/` as `<name>.html`, `<name>.css`, an opt
 
 - `fonts.primary.name` becomes the `--font-base` token. `externalResources` entries become `<link>` or `<script>` tags by `type`, `"stylesheet"` or `"script"`
 - `meta.title`, `description` and `author` fill a page's tags only when the page has none. Without `meta.title`, a page with no title of its own is titled after its file (the home page after the project folder) and the build warns. `image` goes on every page
-- `meta.siteUrl` turns on the sitemap, the canonical link and absolute `og:url`; empty, those are skipped. `meta.cleanUrls` drops `.html` from them for hosts that serve `about.html` at `/about`
+- `meta.siteUrl` turns on the sitemap, the canonical link and absolute `og:url` and `og:image`; empty, those are skipped and `og:image` stays relative, which social sites do not load. `meta.cleanUrls` drops `.html` from them for hosts that serve `about.html` at `/about`
 - `styles.order` sets bundle order; the rest of `src/styles/` follows alphabetically. `scripts.standalone` names scripts copied to `public/scripts/` instead of bundled, for anything that must run before the bundle
 - `indieweb` adds `rel="me"`, `rel="webmention"`, `rel="pingback"`, `rel="feed"` and `rel="alternate"` links. Empty fields are skipped. Feeds themselves are yours to generate; `404.html` gets no canonical
 
