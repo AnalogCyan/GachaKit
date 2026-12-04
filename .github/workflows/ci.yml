@@ -3,12 +3,18 @@ name: CI
 on:
   push:
   pull_request:
+  # Weekly, so a Node release that breaks the build shows up between pushes.
+  # GitHub pauses this after 60 days without activity in the repo.
+  schedule:
+    - cron: "17 6 * * 1"
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # The weekly run has its own group, so it and a push to main never cancel
+  # each other
+  group: ci-${{ github.event_name == 'schedule' && 'weekly-' || '' }}${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -18,8 +24,8 @@ jobs:
       matrix:
         node-version: [24, 26]
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: ${{ matrix.node-version }}
       - run: npm ci
