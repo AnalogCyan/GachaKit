@@ -233,7 +233,7 @@ test("a missing config falls back to defaults, a malformed one fails", async () 
   const { engine: withoutConfig } = await makeProject({
     "src/pages/index.html": PAGE,
   });
-  assert.equal((await withoutConfig.loadConfig()).meta.title, "GachaKit");
+  assert.deepEqual((await withoutConfig.loadConfig()).meta, {});
 
   const { engine: withBadConfig } = await makeProject({
     "src/config.json": "{ oops",

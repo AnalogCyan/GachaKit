@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import path from "node:path";
 import test, { after } from "node:test";
 import { captureWarnings, cleanup, makeProject } from "./helpers.js";
 
@@ -29,6 +30,31 @@ test("an empty title is filled from config", async () => {
 test("a page with no title gets one", async () => {
   const html = await inject(page(""), { meta: { title: "Site" } });
   assert.match(html, /<title>Site<\/title>/);
+});
+
+test("with no meta.title, an untitled page is named after itself, with a warning", async () => {
+  const { engine, root } = await makeProject();
+  const run = (head, pageName) =>
+    engine.injectResources(page(head), "", { meta: {} }, pageName);
+  const { result, warnings } = captureWarnings(() => [
+    run("", "about.html"),
+    run("<title> </title>", "blog/index.html"),
+    run("", "index.html"),
+    run("<title>Own</title>", "own.html"),
+  ]);
+  assert.match(result[0], /<title>about<\/title>/);
+  assert.match(result[1], /<title>blog<\/title>/);
+  assert.ok(result[2].includes(`<title>${path.basename(root)}</title>`));
+  assert.match(result[3], /<title>Own<\/title>/);
+  assert.doesNotMatch(result.join(""), /GachaKit/);
+  assert.equal(warnings.length, 3);
+  assert.match(warnings[0], /about\.html has no <title>.*meta\.title/);
+
+  const unnamed = captureWarnings(() =>
+    engine.injectResources(page(""), "", { meta: {} })
+  );
+  assert.ok(unnamed.result.includes(`<title>${path.basename(root)}</title>`));
+  assert.match(unnamed.warnings[0], /^⚠️ A page has no <title>/);
 });
 
 test("description is escaped instead of breaking the tag", async () => {
