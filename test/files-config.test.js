@@ -425,31 +425,41 @@ test("a key that is only loosely like a known one gets no suggestion", async () 
   ]);
 });
 
-test("a relative meta.image without meta.siteUrl is warned about", async () => {
-  const warningsFor = async (meta) => {
+test("a relative og:image is warned about once, when a page gets one", async () => {
+  const BARE = "<html><head></head><body></body></html>";
+  const warningsFor = async (meta, { page = BARE, siteUrl } = {}) => {
     const { engine } = await makeProject({
       "src/config.json": JSON.stringify({ meta }),
+      "src/pages/a.html": page,
+      "src/pages/b.html": page,
     });
-    return (await captureWarnings(() => engine.loadConfig())).warnings;
+    const { warnings } = await captureWarnings(async () => {
+      const config = await engine.loadConfig();
+      // a custom build may only know its address now
+      if (siteUrl) config.meta.siteUrl = siteUrl;
+      await engine.renderPages({}, config, new Set());
+    });
+    return warnings.filter((w) => w.includes("meta.image"));
   };
-  assert.match(
-    (await warningsFor({ title: "T", image: "/og.png" })).join(),
-    /meta\.image is a relative path.*set meta\.siteUrl/
-  );
-  assert.deepEqual(
-    await warningsFor({
-      title: "T",
-      image: "/og.png",
-      siteUrl: "https://ex.com",
-    }),
-    []
-  );
+  const relative = { title: "T", image: "/og.png" };
+  const warned = await warningsFor(relative);
+  assert.equal(warned.length, 1);
+  assert.match(warned[0], /meta\.image is a relative path.*set meta\.siteUrl/);
+
+  const siteUrl = "https://ex.com";
+  assert.deepEqual(await warningsFor({ ...relative, siteUrl }), []);
+  assert.deepEqual(await warningsFor(relative, { siteUrl }), []);
   assert.deepEqual(
     await warningsFor({ title: "T", image: "https://cdn.ex/og.png" }),
     []
   );
-  // no title, so no og tags at all
+  // no og:image is written without a title, or beside a page's own og tags
   assert.deepEqual(await warningsFor({ image: "/og.png" }), []);
+  const own = BARE.replace(
+    "</head>",
+    '<title>T</title><meta property="og:title" content="T" /></head>'
+  );
+  assert.deepEqual(await warningsFor(relative, { page: own }), []);
 });
 
 test("capsule file names must match the drop exactly, and the error says so", async () => {
