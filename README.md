@@ -114,7 +114,7 @@ try {
 
 Every mistake the build finds in your source is a `BuildError`: a missing capsule, an unclosed or stray `</drop>`, a capsule that drops itself, a malformed `config.json`, a hook writing outside `public/`. Its message names the file or page, and when several pages fail, one `BuildError` lists them all. Print the message alone; without the `catch`, Node adds a stack trace into the engine. Anything else that is thrown, such as an I/O failure or a bug in a hook, keeps its stack.
 
-A build that fails or is stopped leaves the last good one in `public/`: `build()` works in `public/.gachakit-build` and swaps the result in at the end. If a killed build leaves that folder behind, the next one clears it. Builds that overlap take turns: `public/.gachakit-lock` marks the one that is running.
+A build that fails or is stopped leaves the last good one in `public/`: `build()` works in `public/.gachakit-build` and swaps the result in at the end. If a killed build leaves that folder behind, the next one clears it. Builds that overlap take turns: `public/.gachakit-lock` marks the one that is running. So a build hook must not start another build of the same site, which would wait for its own.
 
 ### Composing the steps yourself
 
