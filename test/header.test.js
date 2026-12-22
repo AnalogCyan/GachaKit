@@ -97,3 +97,20 @@ test("changing data-nav-page moves the current link", async () => {
   assert.deepEqual(current(links), [{ nav: "about" }]);
   assert.ok(!links[0].classList.contains("is-active"));
 });
+
+test("no selector list puts plain fallbacks at the mercy of :has or :popover-open", async () => {
+  const css = (await readFile(SCRIPT.replace(/\.js$/, ".css"), "utf8")).replace(
+    /\/\*[\s\S]*?\*\//g,
+    ""
+  );
+  // One selector a browser does not know drops every other one in its list
+  for (const [, prelude] of css.matchAll(/([^{};]+)\{/g)) {
+    if (prelude.trim().startsWith("@")) continue;
+    const list = prelude.split(/,(?![^(]*\))/);
+    const modern = list.filter((s) => /:has\(|:popover-open/.test(s));
+    assert.ok(
+      modern.length === 0 || modern.length === list.length,
+      `mixed selector list: ${prelude.trim()}`
+    );
+  }
+});

@@ -133,8 +133,7 @@
     :focus-visible,
     :active
   )::before,
-.nav-pill__link.is-active::before,
-.nav-pill:has(.nav-pill__list:popover-open) .nav-pill__toggle::before {
+.nav-pill__link.is-active::before {
   opacity: 1;
 }
 
@@ -143,8 +142,15 @@
     :focus-visible,
     :active
   )::after,
-.nav-pill__link.is-active::after,
-.nav-pill:has(.nav-pill__list:popover-open) .nav-pill__toggle::after {
+.nav-pill__link.is-active::after {
+  opacity: 1;
+}
+
+/* Kept apart: a browser without :has drops the whole selector list */
+.nav-pill:has(.nav-pill__list:is(:popover-open, .is-open))
+  .nav-pill__toggle::before,
+.nav-pill:has(.nav-pill__list:is(:popover-open, .is-open))
+  .nav-pill__toggle::after {
   opacity: 1;
 }
 
@@ -447,9 +453,15 @@
     }
   }
 
+  /* Without anchors the class toggle's menu hangs from the nav, and an open
+     popover from the header's place at the top of the page */
   @supports not (anchor-name: --a) {
     .nav-pill__list {
-      position: fixed;
+      top: calc(100% + var(--spacing-sm));
+      right: 0;
+    }
+
+    .nav-pill__list:popover-open {
       top: calc(
         env(safe-area-inset-top) + var(--header-gap) +
           var(--container-padding) + var(--nav-toggle-size) + var(--spacing-sm)
@@ -458,7 +470,10 @@
     }
   }
 
-  .nav-pill__toggle .nav-pill__icon-close,
+  .nav-pill__toggle .nav-pill__icon-close {
+    display: none;
+  }
+
   .nav-pill:has(.nav-pill__list:is(:popover-open, .is-open))
     .nav-pill__toggle
     .nav-pill__icon-menu {
