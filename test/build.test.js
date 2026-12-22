@@ -438,3 +438,15 @@ test(
     }
   }
 );
+
+test("writePages refuses a path outside public/ before it writes any", async () => {
+  const { root, engine } = await makeProject(BASE);
+  for (const file of ["../escape.html", "a/../../escape.html", "/tmp/x.html"]) {
+    await assert.rejects(
+      () => engine.writePages({ "ok.html": "ok", [file]: "x" }),
+      (err) =>
+        err instanceof BuildError && /resolves outside public/.test(err.message)
+    );
+  }
+  await assert.rejects(() => fs.stat(path.join(root, "public")));
+});
