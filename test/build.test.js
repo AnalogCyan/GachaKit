@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
 import test, { after } from "node:test";
@@ -339,5 +340,101 @@ test(
         /^Failed building page locked\.html: /.test(err.message) &&
         err.cause?.code === "EACCES"
     );
+  }
+);
+
+// Every file under public/ with its contents
+async function outputOf(root) {
+  const dir = path.join(root, "public");
+  const files = {};
+  for (const entry of await fs.readdir(dir, {
+    recursive: true,
+    withFileTypes: true,
+  })) {
+    if (!entry.isFile()) continue;
+    const full = path.join(entry.parentPath, entry.name);
+    files[path.relative(dir, full)] = await fs.readFile(full, "utf-8");
+  }
+  return files;
+}
+
+test("a failure after the pages render leaves the last build as it was", async () => {
+  const { root, engine } = await makeProject({
+    ...BASE,
+    "src/data/a.json": "{}",
+  });
+  await engine.build();
+  const before = await outputOf(root);
+
+  await fs.writeFile(
+    path.join(root, "src/pages/new.html"),
+    "<html><head><title>New</title></head><body></body></html>"
+  );
+  const hook = path.join(root, "src/capsules/box/build.js");
+  await fs.writeFile(
+    hook,
+    `export async function build({ writeOutput }) {
+      await writeOutput("index.html", "half done");
+      throw new Error("hook bug");
+    }`
+  );
+  await assert.rejects(() => engine.build(), /hook bug/);
+  assert.deepEqual(await outputOf(root), before);
+
+  // the engine still works after a failure, and drops what is gone
+  await fs.rm(hook);
+  await fs.rm(path.join(root, "src/data"), { recursive: true });
+  await engine.build();
+  const after = Object.keys(await outputOf(root));
+  assert.ok(after.includes("new.html"));
+  assert.ok(!after.some((file) => file.startsWith("data")));
+  assert.ok(!after.some((file) => file.startsWith(".gachakit-build")));
+});
+
+test("a killed build leaves the last one, and the next clears up after it", async () => {
+  const { root, engine } = await makeProject(BASE);
+  await engine.build();
+  const before = await outputOf(root);
+
+  const hook = path.join(root, "src/capsules/box/build.js");
+  await fs.writeFile(
+    hook,
+    "export const build = () => process.kill(process.pid, 'SIGKILL');"
+  );
+  const { signal } = spawnSync(process.execPath, [
+    "--input-type=module",
+    "-e",
+    `import { createEngine } from ${JSON.stringify(import.meta.resolve("../lib/engine.js"))};
+     await createEngine({ root: process.argv[1] }).build();`,
+    root,
+  ]);
+  assert.equal(signal, "SIGKILL");
+  const after = await outputOf(root);
+  for (const [file, content] of Object.entries(before)) {
+    assert.equal(after[file], content, file);
+  }
+
+  await fs.rm(hook);
+  await engine.build();
+  assert.deepEqual(await outputOf(root), before);
+});
+
+test(
+  "a copy that fails is thrown without being printed as well",
+  { skip: process.platform === "win32" || process.getuid?.() === 0 },
+  async () => {
+    for (const file of ["src/data/a.json", "src/images/a.png"]) {
+      const { root, engine } = await makeProject({ ...BASE, [file]: "x" });
+      await fs.chmod(path.join(root, file), 0);
+      const printed = [];
+      const original = console.error;
+      console.error = (...args) => printed.push(args.join(" "));
+      try {
+        await assert.rejects(() => engine.build(), { code: "EACCES" });
+      } finally {
+        console.error = original;
+      }
+      assert.deepEqual(printed, []);
+    }
   }
 );
