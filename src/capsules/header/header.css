@@ -328,7 +328,11 @@
 
 @media (width <= 720px) {
   .nav-pill__link.is-active {
-    color: var(--accent-secondary);
+    /* The plain accent falls under 4.5:1 on the dark menu's highlight */
+    color: light-dark(
+      var(--accent-secondary),
+      color-mix(in srgb, var(--accent-secondary) 60%, var(--text))
+    );
   }
 
   .nav-pill-wrap {
