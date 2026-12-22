@@ -23,6 +23,6 @@
     "description": "A modular static site generator that dispenses UI Capsules into your layout like little drops of joy.",
     "author": "Cyan",
     "image": "./media/og-image.png",
-    "siteUrl": ""
+    "siteUrl": "https://gachakit.netlify.app"
   }
 }

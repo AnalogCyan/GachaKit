@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
 import test, { after } from "node:test";
 import vm from "node:vm";
+import { BuildError } from "../lib/engine.js";
 import { cleanup, makeProject, readOutput } from "./helpers.js";
 
 after(cleanup);
@@ -232,7 +234,7 @@ test("a missing config falls back to defaults, a malformed one fails", async () 
   const { engine: withoutConfig } = await makeProject({
     "src/pages/index.html": PAGE,
   });
-  assert.equal((await withoutConfig.loadConfig()).meta.title, "GachaKit");
+  assert.deepEqual((await withoutConfig.loadConfig()).meta, {});
 
   const { engine: withBadConfig } = await makeProject({
     "src/config.json": "{ oops",
@@ -241,4 +243,281 @@ test("a missing config falls back to defaults, a malformed one fails", async () 
     () => withBadConfig.loadConfig(),
     /src\/config.json is not valid JSON/
   );
+});
+
+test("buildPages writes every page and returns what it wrote", async () => {
+  const { root, engine } = await makeProject(BASE);
+  const config = await engine.loadConfig();
+  const capsules = await engine.loadCapsules();
+  const used = new Set();
+  const { pagesMap } = await engine.buildPages(capsules, config, used);
+  assert.deepEqual(Object.keys(pagesMap), ["index.html"]);
+  assert.equal(await readOutput(root, "index.html"), pagesMap["index.html"]);
+  assert.match(pagesMap["index.html"], /class='box'/);
+  assert.deepEqual([...used], ["box"]);
+});
+
+test("renderPages writes nothing, so a failed page leaves the last build", async () => {
+  const { root, engine } = await makeProject(BASE);
+  await engine.build();
+  const before = await readOutput(root, "index.html");
+
+  await fs.writeFile(
+    path.join(root, "src/pages/about.html"),
+    "<html><head><title>About</title></head><body></body></html>"
+  );
+  const config = await engine.loadConfig();
+  const capsules = await engine.loadCapsules();
+  const pagesMap = await engine.renderPages(capsules, config, new Set());
+  assert.deepEqual(Object.keys(pagesMap), ["about.html", "index.html"]);
+  await assert.rejects(() => fs.stat(path.join(root, "public", "about.html")));
+
+  await fs.writeFile(
+    path.join(root, "src/pages/index.html"),
+    "<html><head></head><body><drop capsule='box'></body></html>"
+  );
+  await assert.rejects(
+    () => engine.renderPages(capsules, config, new Set()),
+    /Unclosed <drop>/
+  );
+  assert.equal(await readOutput(root, "index.html"), before);
+
+  await engine.writePages(pagesMap);
+  assert.match(await readOutput(root, "about.html"), /About/);
+});
+
+test("a source error is thrown once as a BuildError, not printed as well", async () => {
+  const { engine } = await makeProject({
+    ...BASE,
+    "src/pages/index.html":
+      "<html><head></head><body><drop capsule='nope'></drop></body></html>",
+  });
+  const printed = [];
+  const original = console.error;
+  console.error = (...args) => printed.push(args.join(" "));
+  try {
+    await assert.rejects(
+      () => engine.build(),
+      (err) =>
+        err instanceof BuildError &&
+        /Capsule "nope" not found on page index\.html/.test(err.message)
+    );
+  } finally {
+    console.error = original;
+  }
+  assert.deepEqual(printed, []);
+});
+
+test("every failing page is reported, in one BuildError", async () => {
+  const broken = "<html><head></head><body><drop capsule='box'></body></html>";
+  const { engine } = await makeProject({
+    ...BASE,
+    "src/pages/a.html": broken,
+    "src/pages/b.html": broken,
+  });
+  await assert.rejects(
+    () => engine.build(),
+    (err) =>
+      err instanceof BuildError &&
+      /^2 pages failed:\n {2}Unclosed <drop> tag on page a\.html\n {2}Unclosed <drop> tag on page b\.html$/.test(
+        err.message
+      )
+  );
+});
+
+test(
+  "a failure that is not a BuildError keeps its cause and names the page",
+  { skip: process.platform === "win32" || process.getuid?.() === 0 },
+  async () => {
+    const { root, engine } = await makeProject(BASE);
+    const locked = path.join(root, "src/pages/locked.html");
+    await fs.writeFile(locked, "<html></html>");
+    await fs.chmod(locked, 0);
+    await assert.rejects(
+      () => engine.build(),
+      (err) =>
+        !(err instanceof BuildError) &&
+        /^Failed building page locked\.html: /.test(err.message) &&
+        err.cause?.code === "EACCES"
+    );
+  }
+);
+
+// Every file under public/ with its contents
+async function outputOf(root) {
+  const dir = path.join(root, "public");
+  const files = {};
+  for (const entry of await fs.readdir(dir, {
+    recursive: true,
+    withFileTypes: true,
+  })) {
+    if (!entry.isFile()) continue;
+    const full = path.join(entry.parentPath, entry.name);
+    files[path.relative(dir, full)] = await fs.readFile(full, "utf-8");
+  }
+  return files;
+}
+
+test("a failure after the pages render leaves the last build as it was", async () => {
+  const { root, engine } = await makeProject({
+    ...BASE,
+    "src/data/a.json": "{}",
+  });
+  await engine.build();
+  const before = await outputOf(root);
+
+  await fs.writeFile(
+    path.join(root, "src/pages/new.html"),
+    "<html><head><title>New</title></head><body></body></html>"
+  );
+  const hook = path.join(root, "src/capsules/box/build.js");
+  await fs.writeFile(
+    hook,
+    `export async function build({ writeOutput }) {
+      await writeOutput("index.html", "half done");
+      throw new Error("hook bug");
+    }`
+  );
+  await assert.rejects(() => engine.build(), /hook bug/);
+  assert.deepEqual(await outputOf(root), before);
+
+  // the engine still works after a failure, and drops what is gone
+  await fs.rm(hook);
+  await fs.rm(path.join(root, "src/data"), { recursive: true });
+  await engine.build();
+  const after = Object.keys(await outputOf(root));
+  assert.ok(after.includes("new.html"));
+  assert.ok(!after.some((file) => file.startsWith("data")));
+  assert.ok(!after.some((file) => file.startsWith(".gachakit-build")));
+});
+
+test("a killed build leaves the last one, and the next clears up after it", async () => {
+  const { root, engine } = await makeProject(BASE);
+  await engine.build();
+  const before = await outputOf(root);
+
+  const hook = path.join(root, "src/capsules/box/build.js");
+  await fs.writeFile(
+    hook,
+    "export const build = () => process.kill(process.pid, 'SIGKILL');"
+  );
+  const { signal } = spawnSync(process.execPath, [
+    "--input-type=module",
+    "-e",
+    `import { createEngine } from ${JSON.stringify(import.meta.resolve("../lib/engine.js"))};
+     await createEngine({ root: process.argv[1] }).build();`,
+    root,
+  ]);
+  assert.equal(signal, "SIGKILL");
+  const after = await outputOf(root);
+  for (const [file, content] of Object.entries(before)) {
+    assert.equal(after[file], content, file);
+  }
+
+  await fs.rm(hook);
+  await engine.build();
+  assert.deepEqual(await outputOf(root), before);
+});
+
+const ENGINE = JSON.stringify(import.meta.resolve("../lib/engine.js"));
+
+function buildInAnotherProcess(root) {
+  const child = spawn(process.execPath, [
+    "--input-type=module",
+    "-e",
+    `import { createEngine } from ${ENGINE};
+     await createEngine({ root: process.argv[1] }).build();`,
+    root,
+  ]);
+  return new Promise((resolve) => child.on("exit", resolve));
+}
+
+test("overlapping builds take turns, in one engine and across processes", async () => {
+  const { root, engine } = await makeProject({
+    ...BASE,
+    "src/static/a/b.txt": "b",
+    "src/data/a.json": "{}",
+  });
+  await engine.build();
+  const before = await outputOf(root);
+
+  await Promise.all([engine.build(), engine.build(), engine.build()]);
+  assert.deepEqual(await outputOf(root), before);
+
+  const exits = await Promise.all(
+    [1, 2, 3, 4].map(() => buildInAnotherProcess(root))
+  );
+  assert.deepEqual(exits, [0, 0, 0, 0]);
+  assert.deepEqual(await outputOf(root), before);
+});
+
+test("a lock left by a dead process does not block the next build", async () => {
+  const { root, engine } = await makeProject(BASE);
+  await engine.build();
+  const { pid } = spawnSync(process.execPath, ["-e", ""]);
+  for (const owner of [pid, process.pid]) {
+    await fs.writeFile(path.join(root, "public/.gachakit-lock"), `${owner}`);
+    await engine.build();
+  }
+  assert.ok(!(".gachakit-lock" in (await outputOf(root))));
+});
+
+test("a build killed mid-swap is undone by the next, even if that one fails", async () => {
+  const { root, engine } = await makeProject(BASE);
+  await engine.build();
+  const before = await outputOf(root);
+
+  const { signal } = spawnSync(process.execPath, [
+    "--input-type=module",
+    "-e",
+    `import fs from "node:fs/promises";
+     import { createEngine } from ${ENGINE};
+     const rename = fs.rename;
+     let calls = 0;
+     fs.rename = (...args) =>
+       ++calls === 3 ? process.kill(process.pid, "SIGKILL") : rename(...args);
+     await createEngine({ root: process.argv[1] }).build();`,
+    root,
+  ]);
+  assert.equal(signal, "SIGKILL");
+  assert.notDeepEqual(await outputOf(root), before);
+
+  await fs.writeFile(
+    path.join(root, "src/capsules/box/build.js"),
+    "export function build() { throw new Error('hook bug'); }"
+  );
+  await assert.rejects(() => engine.build(), /hook bug/);
+  assert.deepEqual(await outputOf(root), before);
+});
+
+test(
+  "a copy that fails is thrown without being printed as well",
+  { skip: process.platform === "win32" || process.getuid?.() === 0 },
+  async () => {
+    for (const file of ["src/data/a.json", "src/images/a.png"]) {
+      const { root, engine } = await makeProject({ ...BASE, [file]: "x" });
+      await fs.chmod(path.join(root, file), 0);
+      const printed = [];
+      const original = console.error;
+      console.error = (...args) => printed.push(args.join(" "));
+      try {
+        await assert.rejects(() => engine.build(), { code: "EACCES" });
+      } finally {
+        console.error = original;
+      }
+      assert.deepEqual(printed, []);
+    }
+  }
+);
+
+test("writePages refuses a path outside public/ before it writes any", async () => {
+  const { root, engine } = await makeProject(BASE);
+  for (const file of ["../escape.html", "a/../../escape.html", "/tmp/x.html"]) {
+    await assert.rejects(
+      () => engine.writePages({ "ok.html": "ok", [file]: "x" }),
+      (err) =>
+        err instanceof BuildError && /resolves outside public/.test(err.message)
+    );
+  }
+  await assert.rejects(() => fs.stat(path.join(root, "public")));
 });

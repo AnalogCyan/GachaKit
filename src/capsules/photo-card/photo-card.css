@@ -11,9 +11,8 @@
 
 /* Polaroid Card Styles */
 .polaroid {
+  /* No backdrop-filter: inside CSS columns Safari paints it out of place */
   background: var(--bg-main);
-  backdrop-filter: var(--bg-blur) var(--bg-saturation);
-  -webkit-backdrop-filter: var(--bg-blur) var(--bg-saturation);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-soft);
   margin-bottom: var(--spacing-xl);

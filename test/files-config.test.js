@@ -372,13 +372,94 @@ for (const [name, config, message] of [
   });
 }
 
-test("the starter config passes validation", async () => {
+test("the starter config passes validation without warnings", async () => {
   const starter = await fs.readFile(
     new URL("../src/config.json", import.meta.url),
     "utf-8"
   );
   const { engine } = await makeProject({ "src/config.json": starter });
-  await engine.loadConfig();
+  const { warnings } = await captureWarnings(() => engine.loadConfig());
+  assert.deepEqual(warnings, []);
+});
+
+test("unknown config keys are warned about, with the likely intended one", async () => {
+  const { engine } = await makeProject({
+    "src/config.json": JSON.stringify({
+      $schema: "./config.schema.json",
+      font: {},
+      meta: { siteURL: "https://ex.com", tagline: "x" },
+      fonts: { primary: { name: "A", weight: 700 } },
+      capsules: { anything: { goes: true } },
+    }),
+  });
+  const { warnings } = await captureWarnings(() => engine.loadConfig());
+  assert.deepEqual(warnings, [
+    "⚠️ src/config.json: unknown key font, ignored. Did you mean fonts?",
+    "⚠️ src/config.json: unknown key meta.siteURL, ignored. Did you mean meta.siteUrl?",
+    "⚠️ src/config.json: unknown key meta.tagline, ignored.",
+    "⚠️ src/config.json: unknown key fonts.primary.weight, ignored.",
+  ]);
+});
+
+test("a key that is only loosely like a known one gets no suggestion", async () => {
+  const { engine } = await makeProject({
+    "src/config.json": JSON.stringify({
+      "//": "a note",
+      _comment: "another",
+      data: {},
+      media: {},
+      menu: {},
+      posts: {},
+      stlyes: {},
+      meta: { titel: "x", $comment: "a third" },
+    }),
+  });
+  const { warnings } = await captureWarnings(() => engine.loadConfig());
+  assert.deepEqual(warnings, [
+    "⚠️ src/config.json: unknown key data, ignored.",
+    "⚠️ src/config.json: unknown key media, ignored.",
+    "⚠️ src/config.json: unknown key menu, ignored.",
+    "⚠️ src/config.json: unknown key posts, ignored.",
+    "⚠️ src/config.json: unknown key stlyes, ignored. Did you mean styles?",
+    "⚠️ src/config.json: unknown key meta.titel, ignored. Did you mean meta.title?",
+  ]);
+});
+
+test("a relative og:image is warned about once, when a page gets one", async () => {
+  const BARE = "<html><head></head><body></body></html>";
+  const warningsFor = async (meta, { page = BARE, siteUrl } = {}) => {
+    const { engine } = await makeProject({
+      "src/config.json": JSON.stringify({ meta }),
+      "src/pages/a.html": page,
+      "src/pages/b.html": page,
+    });
+    const { warnings } = await captureWarnings(async () => {
+      const config = await engine.loadConfig();
+      // a custom build may only know its address now
+      if (siteUrl) config.meta.siteUrl = siteUrl;
+      await engine.renderPages({}, config, new Set());
+    });
+    return warnings.filter((w) => w.includes("meta.image"));
+  };
+  const relative = { title: "T", image: "/og.png" };
+  const warned = await warningsFor(relative);
+  assert.equal(warned.length, 1);
+  assert.match(warned[0], /meta\.image is a relative path.*set meta\.siteUrl/);
+
+  const siteUrl = "https://ex.com";
+  assert.deepEqual(await warningsFor({ ...relative, siteUrl }), []);
+  assert.deepEqual(await warningsFor(relative, { siteUrl }), []);
+  assert.deepEqual(
+    await warningsFor({ title: "T", image: "https://cdn.ex/og.png" }),
+    []
+  );
+  // no og:image is written without a title, or beside a page's own og tags
+  assert.deepEqual(await warningsFor({ image: "/og.png" }), []);
+  const own = BARE.replace(
+    "</head>",
+    '<title>T</title><meta property="og:title" content="T" /></head>'
+  );
+  assert.deepEqual(await warningsFor(relative, { page: own }), []);
 });
 
 test("capsule file names must match the drop exactly, and the error says so", async () => {
