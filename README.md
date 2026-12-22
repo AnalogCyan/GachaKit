@@ -114,7 +114,7 @@ try {
 
 Every mistake the build finds in your source is a `BuildError`: a missing capsule, an unclosed or stray `</drop>`, a capsule that drops itself, a malformed `config.json`, a hook writing outside `public/`. Its message names the file or page, and when several pages fail, one `BuildError` lists them all. Print the message alone; without the `catch`, Node adds a stack trace into the engine. Anything else that is thrown, such as an I/O failure or a bug in a hook, keeps its stack.
 
-A build that fails or is stopped leaves the last good one in `public/`: `build()` works in `public/.gachakit-build` and swaps the result in at the end. If a killed build leaves that folder behind, the next one clears it.
+A build that fails or is stopped leaves the last good one in `public/`: `build()` works in `public/.gachakit-build` and swaps the result in at the end. If a killed build leaves that folder behind, the next one clears it. Builds that overlap take turns: `public/.gachakit-lock` marks the one that is running.
 
 ### Composing the steps yourself
 
@@ -222,7 +222,7 @@ A capsule lives in `src/capsules/<name>/` as `<name>.html`, `<name>.css`, an opt
 - `meta.title`, `description` and `author` fill a page's tags only when the page has none. Without `meta.title`, a page with no title of its own is titled after its file (the home page after the project folder) and the build warns. `image` goes on every page
 - `meta.siteUrl` turns on the sitemap, the canonical link and absolute `og:url` and `og:image`; empty, those are skipped and `og:image` stays relative, which social sites do not load. `meta.cleanUrls` drops `.html` from them for hosts that serve `about.html` at `/about`
 - `styles.order` sets bundle order; the rest of `src/styles/` follows alphabetically. `scripts.standalone` names scripts copied to `public/scripts/` instead of bundled, for anything that must run before the bundle
-- A key GachaKit does not know does nothing, so the build warns about it and names the closest known key. `capsules.<name>` takes any keys, for hooks, and names starting with `$`, `_` or `//` are left alone as notes
+- A key GachaKit does not know does nothing, so the build warns about it and names the known key it looks like a typo of. `capsules.<name>` takes any keys, for hooks, and names starting with `$`, `_` or `//` are left alone as notes
 - `indieweb` adds `rel="me"`, `rel="webmention"`, `rel="pingback"`, `rel="feed"` and `rel="alternate"` links. Empty fields are skipped. Feeds themselves are yours to generate; `404.html` gets no canonical
 
 ## Content Security Policy

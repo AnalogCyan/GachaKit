@@ -7,7 +7,7 @@ Notable changes to GachaKit. Format follows [Keep a Changelog](https://keepachan
 ### Added
 
 - `renderPages` and `writePages` on the engine, so a custom build can render every page before it empties `public/` and keep the last good build when a page fails. The README recipe now runs in that order
-- Warnings for unknown `config.json` keys, naming the closest known key (`meta.siteURL` suggests `meta.siteUrl`), and for a relative `meta.image` with no `meta.siteUrl`, which would make `og:image` relative
+- Warnings for unknown `config.json` keys, naming the known key it looks like a typo of (`meta.siteURL` suggests `meta.siteUrl`), and for a relative `meta.image` with no `meta.siteUrl`, which would make `og:image` relative
 - Dependabot for npm and GitHub Actions, and a weekly CI run
 - A README section on the starter's Content Security Policy
 - Tests for `buildPages`, the starter's CSP, the gradient script and the header's current link
@@ -26,7 +26,8 @@ Notable changes to GachaKit. Format follows [Keep a Changelog](https://keepachan
 
 ### Fixed
 
-- A build that fails in a hook or a copy step, or is killed, no longer leaves `public/` half empty. Only a page error kept the last good build before
+- A build that fails in a hook or a copy step, or is killed, no longer leaves `public/` half empty. Only a page error kept the last good build before. Builds that overlap take turns
+- `photo-card`: Safari no longer paints the cards over the section above them
 - A failed data, image or `variables.css` read is no longer printed twice
 - `header`: a nav name containing a quote no longer throws while marking the current link
 - `header`: in browsers without anchor positioning, `:has()` or `:popover-open`, the menu stays with its toggle and the current link keeps its highlight; the pill hides past the eighth link instead of resting on the first
