@@ -95,7 +95,7 @@ GachaKit is an ES module, and so is the build script below. `npm init -y` writes
 ```bash
 npm init -y
 npm pkg set type=module
-npm install github:AnalogCyan/GachaKit#v0.1.0
+npm install github:AnalogCyan/GachaKit#v0.2.0
 ```
 
 ```js
@@ -114,7 +114,7 @@ try {
 
 Every mistake the build finds in your source is a `BuildError`: a missing capsule, an unclosed or stray `</drop>`, a capsule that drops itself, a malformed `config.json`, a hook writing outside `public/`. Its message names the file or page, and when several pages fail, one `BuildError` lists them all. Print the message alone; without the `catch`, Node adds a stack trace into the engine. Anything else that is thrown, such as an I/O failure or a bug in a hook, keeps its stack.
 
-A build that fails or is stopped leaves the last good one in `public/`: `build()` works in `public/.gachakit-build` and swaps the result in at the end. If a killed build leaves that folder behind, the next one clears it. Builds that overlap take turns: `public/.gachakit-lock` marks the one that is running. So a build hook must not start another build of the same site, which would wait for its own.
+A build that fails or is stopped leaves the last good one in `public/`: `build()` works in `public/.gachakit-build` and swaps the result in at the end. If a killed build leaves that folder behind, the next one clears it. Builds that overlap take turns, and one that has waited 30 seconds fails: `public/.gachakit-lock` marks the one that is running, and the next build clears a lock whose process is gone. A build hook must not start another build of the same site, or it waits for itself.
 
 ### Composing the steps yourself
 
@@ -152,7 +152,7 @@ await gk.copyStaticFiles();
 
 ### Capsule build hooks
 
-A capsule may ship a `build.js`. Its `build` export runs after pages are expanded and before bundling, whether or not a page used the capsule. `pages` maps page paths to built HTML, `capsuleConfig` is `config.capsules.<name>`, and `writeOutput` writes under `public/` only. Use those two rather than reading or writing `public/` yourself: until the build finishes it still holds the last one. A hook that throws fails the build.
+A capsule may ship a `build.js`. Its `build` export runs after pages are expanded and before bundling, whether or not a page used the capsule. `pages` maps page paths to built HTML, `capsuleConfig` is `config.capsules.<name>`, and `writeOutput` writes under `public/` only. Use `pages` and `writeOutput` rather than reading or writing `public/` yourself: until the build finishes, `public/` still holds the previous build. A hook that throws fails the build.
 
 ```js
 // src/capsules/feed/build.js
@@ -222,14 +222,14 @@ A capsule lives in `src/capsules/<name>/` as `<name>.html`, `<name>.css`, an opt
 - `meta.title`, `description` and `author` fill a page's tags only when the page has none. Without `meta.title`, a page with no title of its own is titled after its file (the home page after the project folder) and the build warns. `image` goes on every page
 - `meta.siteUrl` turns on the sitemap, the canonical link and absolute `og:url` and `og:image`; empty, those are skipped and `og:image` stays relative, which social sites do not load. `meta.cleanUrls` drops `.html` from them for hosts that serve `about.html` at `/about`
 - `styles.order` sets bundle order; the rest of `src/styles/` follows alphabetically. `scripts.standalone` names scripts copied to `public/scripts/` instead of bundled, for anything that must run before the bundle
-- A key GachaKit does not know does nothing, so the build warns about it and names the known key it looks like a typo of. `capsules.<name>` takes any keys, for hooks, and names starting with `$`, `_` or `//` are left alone as notes
+- A key GachaKit does not know does nothing, so the build warns about it, and suggests a known key when it looks like a typo. `capsules.<name>` takes any keys, for hooks, and keys starting with `$`, `_` or `//` are left alone as notes
 - `indieweb` adds `rel="me"`, `rel="webmention"`, `rel="pingback"`, `rel="feed"` and `rel="alternate"` links. Empty fields are skipped. Feeds themselves are yours to generate; `404.html` gets no canonical
 
 ## Content Security Policy
 
-The starter ships a strict policy, in `netlify.toml` and in a `<meta>` tag on each page: scripts and styles load only from files, with no `'unsafe-inline'`. An inline `<script>`, a `<style>` element, a `style=""` attribute or an `onclick=""` is blocked, and only the browser console says so. Put styles in a stylesheet, and have a script that computes one set it with `element.style.setProperty()`, which the policy allows.
+The starter ships a strict policy, in `netlify.toml` and in a `<meta>` tag on each page: scripts and styles load only from files, with no `'unsafe-inline'`. An inline `<script>`, a `<style>` element, a `style=""` attribute or an `onclick=""` is blocked, and only the browser console says so. Put styles in a stylesheet, and have a script that works out a value set it with `element.style.setProperty()`, which the policy allows.
 
-A font or external from another origin needs that origin in both copies: `style-src` or `script-src` for the file itself, `font-src` for any fonts it loads. `test/csp.test.js` fails on inline code in `src/` and on a `config.json` origin that `style-src` or `script-src` leaves out.
+A stylesheet, script or font from another origin needs that origin in both copies: `style-src` or `script-src` for the file itself, `font-src` for any fonts it loads. `test/csp.test.js` fails on inline scripts or styles in `src/` and on a `config.json` origin that `style-src` or `script-src` leaves out.
 
 ## Design language
 
