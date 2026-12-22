@@ -114,6 +114,8 @@ try {
 
 Every mistake the build finds in your source is a `BuildError`: a missing capsule, an unclosed or stray `</drop>`, a capsule that drops itself, a malformed `config.json`, a hook writing outside `public/`. Its message names the file or page, and when several pages fail, one `BuildError` lists them all. Print the message alone; without the `catch`, Node adds a stack trace into the engine. Anything else that is thrown, such as an I/O failure or a bug in a hook, keeps its stack.
 
+A build that fails or is stopped leaves the last good one in `public/`: `build()` works in `public/.gachakit-build` and swaps the result in at the end. If a killed build leaves that folder behind, the next one clears it.
+
 ### Composing the steps yourself
 
 Call the steps `build()` runs, and add your own between them. This is the full list.
@@ -146,11 +148,11 @@ await gk.writeSitemap(config, Object.keys(pagesMap));
 await gk.copyStaticFiles();
 ```
 
-`renderPages` returns every page's HTML, keyed by its path under `src/pages/`, and touches nothing on disk; `writePages` writes them to `public/`. Anything else of yours that can fail on bad source belongs before `cleanPublic()` too. `buildPages` does both page steps at once and returns `{ pagesMap }`, but used after `cleanPublic()` it gives up that safety. `used` is the set of capsules your pages dropped, so the bundles include only those. For HTML your own step produces, `gk.expandAllDrops`, `gk.injectResources` and `gk.bustAssetPaths` do what the page build does. `injectResources` adds every head tag, given the HTML from `gk.generateResourcesHTML(config)`. `gk.paths` has the resolved directories.
+`renderPages` returns every page's HTML, keyed by its path under `src/pages/`, and touches nothing on disk; `writePages` writes them to `public/`. Steps you compose yourself write straight to `public/`, so anything else of yours that can fail on bad source belongs before `cleanPublic()` too. `buildPages` does both page steps at once and returns `{ pagesMap }`, but used after `cleanPublic()` it gives up that safety. `used` is the set of capsules your pages dropped, so the bundles include only those. For HTML your own step produces, `gk.expandAllDrops`, `gk.injectResources` and `gk.bustAssetPaths` do what the page build does. `injectResources` adds every head tag, given the HTML from `gk.generateResourcesHTML(config)`. `gk.paths` has the resolved directories.
 
 ### Capsule build hooks
 
-A capsule may ship a `build.js`. Its `build` export runs after pages are expanded and before bundling, whether or not a page used the capsule. `pages` maps page paths to built HTML, `capsuleConfig` is `config.capsules.<name>`, and `writeOutput` writes under `public/` only. A hook that throws fails the build.
+A capsule may ship a `build.js`. Its `build` export runs after pages are expanded and before bundling, whether or not a page used the capsule. `pages` maps page paths to built HTML, `capsuleConfig` is `config.capsules.<name>`, and `writeOutput` writes under `public/` only. Use those two rather than reading or writing `public/` yourself: until the build finishes it still holds the last one. A hook that throws fails the build.
 
 ```js
 // src/capsules/feed/build.js
@@ -220,8 +222,14 @@ A capsule lives in `src/capsules/<name>/` as `<name>.html`, `<name>.css`, an opt
 - `meta.title`, `description` and `author` fill a page's tags only when the page has none. Without `meta.title`, a page with no title of its own is titled after its file (the home page after the project folder) and the build warns. `image` goes on every page
 - `meta.siteUrl` turns on the sitemap, the canonical link and absolute `og:url` and `og:image`; empty, those are skipped and `og:image` stays relative, which social sites do not load. `meta.cleanUrls` drops `.html` from them for hosts that serve `about.html` at `/about`
 - `styles.order` sets bundle order; the rest of `src/styles/` follows alphabetically. `scripts.standalone` names scripts copied to `public/scripts/` instead of bundled, for anything that must run before the bundle
-- A key GachaKit does not know does nothing, so the build warns about it and names the closest known key. `capsules.<name>` takes any keys, for hooks
+- A key GachaKit does not know does nothing, so the build warns about it and names the closest known key. `capsules.<name>` takes any keys, for hooks, and names starting with `$`, `_` or `//` are left alone as notes
 - `indieweb` adds `rel="me"`, `rel="webmention"`, `rel="pingback"`, `rel="feed"` and `rel="alternate"` links. Empty fields are skipped. Feeds themselves are yours to generate; `404.html` gets no canonical
+
+## Content Security Policy
+
+The starter ships a strict policy, in `netlify.toml` and in a `<meta>` tag on each page: scripts and styles load only from files, with no `'unsafe-inline'`. An inline `<script>`, a `<style>` element, a `style=""` attribute or an `onclick=""` is blocked, and only the browser console says so. Put styles in a stylesheet, and have a script that computes one set it with `element.style.setProperty()`, which the policy allows.
+
+A font or external from another origin needs that origin in both copies: `style-src` or `script-src` for the file itself, `font-src` for any fonts it loads. `test/csp.test.js` fails on inline code in `src/` and on a `config.json` origin that `style-src` or `script-src` leaves out.
 
 ## Design language
 

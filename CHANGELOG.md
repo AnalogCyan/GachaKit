@@ -6,13 +6,15 @@ Notable changes to GachaKit. Format follows [Keep a Changelog](https://keepachan
 
 ### Added
 
-- `renderPages` and `writePages` on the engine, so a custom build can render every page before it empties `public/` and keep the last good build when a page fails, as `build()` does. The README recipe now runs in that order
+- `renderPages` and `writePages` on the engine, so a custom build can render every page before it empties `public/` and keep the last good build when a page fails. The README recipe now runs in that order
 - Warnings for unknown `config.json` keys, naming the closest known key (`meta.siteURL` suggests `meta.siteUrl`), and for a relative `meta.image` with no `meta.siteUrl`, which would make `og:image` relative
 - Dependabot for npm and GitHub Actions, and a weekly CI run
+- A README section on the starter's Content Security Policy
 - Tests for `buildPages`, the starter's CSP, the gradient script and the header's current link
 
 ### Changed
 
+- `build()` works in `public/.gachakit-build` and swaps the result into `public/` at the end. A capsule build hook that reads or writes `public/` itself, rather than through `pages` and `writeOutput`, sees the last build there and loses what it writes
 - `header`: the mobile menu is a native `popover` and the sliding pill is CSS. `header.js` goes from 578 lines to 214. A page name changed after load moves the current link with it
 - On a page with a header, the column now takes the nav's width from a rule on `body` in the starter's `base.css` instead of from `header.js`. A site that copies the new header should copy that rule too
 - `footer` carries `view-transition-name: site-footer`, so a view transition slides it to its new place
@@ -24,6 +26,8 @@ Notable changes to GachaKit. Format follows [Keep a Changelog](https://keepachan
 
 ### Fixed
 
+- A build that fails in a hook or a copy step, or is killed, no longer leaves `public/` half empty. Only a page error kept the last good build before
+- A failed data, image or `variables.css` read is no longer printed twice
 - `header`: a nav name containing a quote no longer throws while marking the current link
 - `buttons`: the light theme no longer washes out 88x31 badges
 - The README's install path crashed after `npm init -y`, which writes `"type": "commonjs"`; it now sets `"type": "module"`
