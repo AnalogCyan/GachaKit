@@ -401,6 +401,30 @@ test("unknown config keys are warned about, with the likely intended one", async
   ]);
 });
 
+test("a key that is only loosely like a known one gets no suggestion", async () => {
+  const { engine } = await makeProject({
+    "src/config.json": JSON.stringify({
+      "//": "a note",
+      _comment: "another",
+      data: {},
+      media: {},
+      menu: {},
+      posts: {},
+      stlyes: {},
+      meta: { titel: "x", $comment: "a third" },
+    }),
+  });
+  const { warnings } = await captureWarnings(() => engine.loadConfig());
+  assert.deepEqual(warnings, [
+    "⚠️ src/config.json: unknown key data, ignored.",
+    "⚠️ src/config.json: unknown key media, ignored.",
+    "⚠️ src/config.json: unknown key menu, ignored.",
+    "⚠️ src/config.json: unknown key posts, ignored.",
+    "⚠️ src/config.json: unknown key stlyes, ignored. Did you mean styles?",
+    "⚠️ src/config.json: unknown key meta.titel, ignored. Did you mean meta.title?",
+  ]);
+});
+
 test("a relative meta.image without meta.siteUrl is warned about", async () => {
   const warningsFor = async (meta) => {
     const { engine } = await makeProject({
