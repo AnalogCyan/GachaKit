@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
 import test, { after } from "node:test";
@@ -416,6 +416,77 @@ test("a killed build leaves the last one, and the next clears up after it", asyn
 
   await fs.rm(hook);
   await engine.build();
+  assert.deepEqual(await outputOf(root), before);
+});
+
+const ENGINE = JSON.stringify(import.meta.resolve("../lib/engine.js"));
+
+function buildInAnotherProcess(root) {
+  const child = spawn(process.execPath, [
+    "--input-type=module",
+    "-e",
+    `import { createEngine } from ${ENGINE};
+     await createEngine({ root: process.argv[1] }).build();`,
+    root,
+  ]);
+  return new Promise((resolve) => child.on("exit", resolve));
+}
+
+test("overlapping builds take turns, in one engine and across processes", async () => {
+  const { root, engine } = await makeProject({
+    ...BASE,
+    "src/static/a/b.txt": "b",
+    "src/data/a.json": "{}",
+  });
+  await engine.build();
+  const before = await outputOf(root);
+
+  await Promise.all([engine.build(), engine.build(), engine.build()]);
+  assert.deepEqual(await outputOf(root), before);
+
+  const exits = await Promise.all(
+    [1, 2, 3, 4].map(() => buildInAnotherProcess(root))
+  );
+  assert.deepEqual(exits, [0, 0, 0, 0]);
+  assert.deepEqual(await outputOf(root), before);
+});
+
+test("a lock left by a dead process does not block the next build", async () => {
+  const { root, engine } = await makeProject(BASE);
+  await engine.build();
+  const { pid } = spawnSync(process.execPath, ["-e", ""]);
+  for (const owner of [pid, process.pid]) {
+    await fs.writeFile(path.join(root, "public/.gachakit-lock"), `${owner}`);
+    await engine.build();
+  }
+  assert.ok(!(".gachakit-lock" in (await outputOf(root))));
+});
+
+test("a build killed mid-swap is undone by the next, even if that one fails", async () => {
+  const { root, engine } = await makeProject(BASE);
+  await engine.build();
+  const before = await outputOf(root);
+
+  const { signal } = spawnSync(process.execPath, [
+    "--input-type=module",
+    "-e",
+    `import fs from "node:fs/promises";
+     import { createEngine } from ${ENGINE};
+     const rename = fs.rename;
+     let calls = 0;
+     fs.rename = (...args) =>
+       ++calls === 3 ? process.kill(process.pid, "SIGKILL") : rename(...args);
+     await createEngine({ root: process.argv[1] }).build();`,
+    root,
+  ]);
+  assert.equal(signal, "SIGKILL");
+  assert.notDeepEqual(await outputOf(root), before);
+
+  await fs.writeFile(
+    path.join(root, "src/capsules/box/build.js"),
+    "export function build() { throw new Error('hook bug'); }"
+  );
+  await assert.rejects(() => engine.build(), /hook bug/);
   assert.deepEqual(await outputOf(root), before);
 });
 
