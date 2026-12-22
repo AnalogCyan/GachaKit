@@ -180,7 +180,7 @@
 
 /* The pill slides to the hovered or focused link and rests on the current
    one. Links share one column width, so the pill moves by whole columns;
-   the index rules cover up to eight links. */
+   the index rules cover up to eight links, and it hides past those. */
 
 @supports selector(:has(a)) {
   @media (width > 720px) {
@@ -242,6 +242,16 @@
       --nav-pill-index: 7;
     }
 
+    .nav-pill__list:has(> :nth-child(n + 9) > .is-active) {
+      --nav-pill-opacity: 0;
+    }
+    .nav-pill__list:has(> :nth-child(-n + 8) > :is(:hover, :focus-visible)) {
+      --nav-pill-opacity: 1;
+    }
+    .nav-pill__list:has(> :nth-child(n + 9) > :is(:hover, :focus-visible)) {
+      --nav-pill-opacity: 0;
+    }
+
     .nav-pill__list::before,
     .nav-pill__list::after {
       content: "";
@@ -250,6 +260,7 @@
       inset: 0;
       border-radius: var(--radius-full);
       pointer-events: none;
+      opacity: var(--nav-pill-opacity, 1);
       translate: calc(var(--nav-pill-index, 0) * (100% + var(--nav-pill-gap))) 0;
       transition:
         translate 0.35s cubic-bezier(0.22, 1, 0.36, 1),
