@@ -24,7 +24,7 @@ npm install
 npm run dev
 ```
 
-That builds the starter site into `public/` and serves it. Edit `src/pages/index.html`, run `npm run build`, reload. Before you deploy, point `meta.siteUrl` in `src/config.json` at your own address; the starter's is the demo site's.
+That builds the starter site into `public/` and serves it. Edit `src/pages/index.html`, run `npm run build`, reload. Before you deploy, set `meta.siteUrl` and `meta.author` in `src/config.json` to your own; the starter's belong to the demo site.
 
 ```
 src/

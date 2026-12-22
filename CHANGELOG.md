@@ -29,6 +29,8 @@ Notable changes to GachaKit. Format follows [Keep a Changelog](https://keepachan
 - A build that fails in a hook or a copy step, or is killed, no longer leaves `public/` half empty. Only a page error kept the last good build before
 - A failed data, image or `variables.css` read is no longer printed twice
 - `header`: a nav name containing a quote no longer throws while marking the current link
+- `header`: in browsers without anchor positioning, `:has()` or `:popover-open`, the menu stays with its toggle and the current link keeps its highlight; the pill hides past the eighth link instead of resting on the first
+- `header`: the current link in the dark phone menu clears 4.5:1 contrast
 - `buttons`: the light theme no longer washes out 88x31 badges
 - The README's install path crashed after `npm init -y`, which writes `"type": "commonjs"`; it now sets `"type": "module"`
 
